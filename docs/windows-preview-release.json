@@ -1,55 +1,57 @@
 {
-  "created_at_utc": "2026-09-15T20:16:34.066515+00:00",
-  "package_id": "FlightMill-0.2.0-preview-20260915-191543-win11-x64-public1",
-  "zip": "FlightMill-Windows11-x64-20260915-public1.zip",
-  "bytes": 19959912,
-  "sha256": "2eff1b5d71044da75bb8386193332b967fea83627b35d2ffa3dd367c51ef7ca5",
-  "manifest_sha256": "fdf677453af3afca7ca32731d8110f9e28ae13a86be12a9742f88e6db1eecf4d",
-  "file_count": 410,
-  "license": "PolyForm Noncommercial 1.0.0",
-  "copyright": "Copyright 2026 Ryan Weaver",
+  "release": "v0.2.0-preview.2",
   "project_url": "https://github.com/ryanjweaver/flight-mill",
-  "revision_kind": "Public license, notices, README and package identity only; no application or installer code change",
-  "base_zip": "FlightMill-Windows11-x64-20260915-docs1.zip",
-  "base_zip_sha256": "78e3d1e067c4bfb180231eb90617789d366ba74c0199448892b4d7a5326dfbd3",
-  "changed_archive_entries": [
-    "FlightMill-Windows11-x64/FlightMill/_internal/flightmill/build_info.json",
-    "FlightMill-Windows11-x64/README.txt",
-    "FlightMill-Windows11-x64/manifest.json"
-  ],
-  "added_archive_entries": [
-    "FlightMill-Windows11-x64/LICENSE",
-    "FlightMill-Windows11-x64/NOTICE"
-  ],
-  "removed_archive_entries": [
-    "FlightMill-Windows11-x64/LICENSE_DECISION_REQUIRED.md"
-  ],
-  "byte_identical_entries": 406,
-  "application_libraries_and_installers_byte_identical": true,
-  "source_and_ui_hashes_preserved": true,
-  "verification": {
-    "zip_crc_and_manifest": "PASS",
-    "preserved_installer_manifest_and_selfcheck_validation": "PASS",
-    "frozen_self_check": {
-      "exit_code": 0,
-      "ok": true,
-      "frozen": true,
-      "matching_package_id": true,
-      "checked_modules": 17,
-      "checked_ui_assets": 7,
-      "errors": []
+  "source_commit": "cc3ca86ba95623e467b366fc8e0a5d4e03a366f0",
+  "package_id": "FlightMill-0.2.0-preview-20261215-214231-win11-x64",
+  "app_version": "0.2.0.dev0",
+  "built_at_utc": "2026-12-15T21:42:31.182360+00:00",
+  "target": "Windows 11 x64 (Intel or AMD)",
+  "license": "PolyForm Noncommercial 1.0.0",
+  "signed": false,
+  "installer_manifest_sha256": "7b69e3ec7ae349d11bb30902c967d1b4fec976ccd8e113e0d77e34cbae78cc47",
+  "executable_sha256": "463e1ab1b5ae69a1aa5b3e146a786bc80c677d3269302b9fd30259d419a3f82e",
+  "assets": {
+    "FlightMill-Windows11-x64-Portable-Preview2.zip": {
+      "bytes": 19921503,
+      "sha256": "86260d6e36592f13fb125fb5ca227f4f0c113ea931b886fbe37b745a9a55eebd",
+      "file_count": 409,
+      "type": "portable",
+      "frozen_self_check": {
+        "ok": true,
+        "modules": 17,
+        "ui_assets": 7
+      }
     },
-    "python_package_preflight_tests": {
-      "passed": 28
+    "FlightMill-Windows11-x64-Portable-Preview2.zip.sha256": {
+      "bytes": 113,
+      "sha256": "717cac78b846ec7d63eb0d3b494b4f79b36e40538c852b8c5e187a20e34dbe5a"
     },
-    "mocked_powershell_installer_tests": {
-      "passed": 64
+    "FlightMill-Windows11-x64-Preview2.zip": {
+      "bytes": 19963512,
+      "sha256": "2eb9d9e09ccce2dd87ca1b707a30bf97d8297c762f14286bb442d42055f38c22",
+      "file_count": 411,
+      "type": "installer",
+      "frozen_self_check": {
+        "ok": true,
+        "modules": 17,
+        "ui_assets": 7
+      }
+    },
+    "FlightMill-Windows11-x64-Preview2.zip.sha256": {
+      "bytes": 104,
+      "sha256": "f326d2ef97603a0b89f22f9e0dc80063dd5181eb2858c3e1b257aeba245f8807"
+    },
+    "INSTALLATION.txt": {
+      "bytes": 3196,
+      "sha256": "86bff5fc7ec7a340fcb6acb82c2cf37e388b10af1608aa56aafbec46092bcb75"
     }
   },
-  "operator_acceptance": {
-    "scope": "Underlying identical application and installer on a second Windows 11 x64 computer",
-    "observations": "Operator reported installation, shortcut, USB connection, manual-spin recording and save succeeded.",
-    "attribution": "User-performed observations; no agent installer, GUI, USB, or recording actions.",
-    "public1_revision": "License/documentation/metadata revision; no repeated physical check required."
-  }
+  "verification": {
+    "source_files_matched": 41,
+    "runtime_files_matched": 402,
+    "archive_crc_file_inventory_and_installer_manifest": "passed",
+    "python_packaging_and_preflight_tests_passed": 37,
+    "mocked_installer_checks_passed": 64
+  },
+  "operator_report": "The operator passed three checks on the corresponding portable build. Installation of Preview 2 on another computer has not been verified."
 }

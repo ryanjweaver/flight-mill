@@ -1,11 +1,25 @@
 # Windows installation
 
-Download **FlightMill-Windows11-x64-20260915-public1.zip** from
-[the preview release](https://github.com/ryanjweaver/flight-mill/releases/tag/v0.2.0-preview.1).
-Use the installer asset; GitHub's automatically generated source ZIP does not
-contain the application executable.
+[Preview 2](https://github.com/ryanjweaver/flight-mill/releases/tag/v0.2.0-preview.2)
+offers two packages with the same application and fixes for trial recovery,
+shutdown, USB reconnects and archive notes. Pick one for Windows 11 x64.
 
-## Where to extract
+- [**Portable ZIP**](https://github.com/ryanjweaver/flight-mill/releases/download/v0.2.0-preview.2/FlightMill-Windows11-x64-Portable-Preview2.zip) keeps the app and trials together.
+  Use **Extract All** in a fresh, writable local folder outside cloud sync.
+  Open `FlightMill.exe` inside `Flight_Mill_Software` and leave the
+  `FlightMill.portable` marker beside it. Trials go to `data\hardware_testing`
+  in that folder. This edition requires .NET Framework 4.8 or later and WebView2.
+  See [portable setup](PORTABLE_WINDOWS.md) for shortcuts and archive migration.
+- [**Windows installer ZIP**](https://github.com/ryanjweaver/flight-mill/releases/download/v0.2.0-preview.2/FlightMill-Windows11-x64-Preview2.zip) checks the Windows
+  prerequisites, creates Desktop and Start menu shortcuts and uses the usual
+  Documents trial directory. Follow the steps below for this edition.
+
+**Upgrading** — Close Flight Mill and back up the complete trial directory.
+Extract to a new folder. The portable archive starts empty. Check the output
+path in Instrument settings before you record. Each ZIP has a SHA-256 file
+on the release page. Both editions are unsigned.
+
+## Where to extract the standard installer
 
 Use **Extract All** into a local folder outside OneDrive or another cloud-sync
 folder, for example **C:\FlightMillInstall**. If that location is not writable,
@@ -53,23 +67,21 @@ Firmware 0.1.5 supports ordinary connection even when the device was plugged in
 before the app opened. **Connect after USB reconnect** remains a guided recovery
 path. Moving an already working 0.1.5 device does not require reflashing.
 
-Recordings normally use your actual `Documents\FlightMill\Trials` folder,
+Standard installations use your actual `Documents\FlightMill\Trials` folder,
 including Windows folder redirection. Instrument settings can choose another
 folder. Keep one application in control of a device and recording directory.
 
 ## Verification and scope
 
-The operator approved the GUI and three connection workflows on the development
-computer. On another Windows 11 x64 computer, the operator reported installation,
-Desktop shortcut, USB connection and a saved manual-spin trial after moving the
-installer outside OneDrive. Exact counts and both timed reconnect scenarios
-were not independently reported for that second computer.
+The operator reported that all three checks passed on the portable build.
+Both downloads contain the same 402 runtime files as that build. Installation
+of Preview 2 on a second computer has yet to be verified.
 
-The public package adds licensing and installation documentation to that tested
-application. The executable, dependencies, GUI and installer behavior remain
-unchanged. A working installation does not need an update for this revision.
-Automated package integrity, bundled import/native bridge and mocked prerequisite
-checks are distinct from the operator's observations.
+Each extracted package passed its noninteractive self-check for 17 modules
+and seven interface resources. All 37 packaging and startup tests and 64
+mocked installer checks passed. The
+[release manifest](windows-preview-release.json) records the source commit
+and SHA-256 digests for the downloads.
 
 See [the quick-start text](WINDOWS_PACKAGE_QUICK_START.txt) for grouped checks
 on additional computers, and [the developer guide](DEVELOPER_GUIDE.md) to build.

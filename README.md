@@ -18,24 +18,24 @@ The desktop provides trial setup, a live trace, an archive and a simulator.
 
 ## Install on Windows
 
-Download the **Windows installer ZIP** from [Releases](https://github.com/ryanjweaver/flight-mill/releases/tag/v0.2.0-preview.1).
-The GitHub **Code > Download ZIP** button downloads source code, not the installer.
+Choose one [Preview 2](https://github.com/ryanjweaver/flight-mill/releases/tag/v0.2.0-preview.2) download for Windows 11 on Intel or AMD x64.
+Both ZIPs include Python and all application libraries. Use **Extract All**
+to a new local folder outside OneDrive or other cloud sync.
 
-1. Use Windows 11 on an Intel/AMD 64-bit computer.
-2. Extract the installer ZIP to a local folder outside OneDrive, such as
-   `C:\FlightMillInstall`. Alternatively, enter `%LOCALAPPDATA%` in File Explorer,
-   create `FlightMillSetup` there, and extract into it.
-3. Run **Install-FlightMill.cmd** from the extracted folder.
-4. Open the new **Flight Mill** Desktop shortcut.
+| Download | Start Flight Mill | Default trial folder |
+| --- | --- | --- |
+| [**Portable ZIP**](https://github.com/ryanjweaver/flight-mill/releases/download/v0.2.0-preview.2/FlightMill-Windows11-x64-Portable-Preview2.zip) | Open `FlightMill.exe` inside `Flight_Mill_Software`. | `data\hardware_testing` inside the app folder |
+| [**Windows installer ZIP**](https://github.com/ryanjweaver/flight-mill/releases/download/v0.2.0-preview.2/FlightMill-Windows11-x64-Preview2.zip) | Run `Install-FlightMill.cmd`, then open the new Desktop shortcut. | `Documents\FlightMill\Trials` |
 
-Python and application libraries are bundled. Setup checks Windows components
-and installs Microsoft's WebView2 Runtime if absent; that step needs internet.
-The application and installer are currently unsigned.
-See the [installation guide](docs/WINDOWS_DISTRIBUTION.md) for details.
+Choose **Portable** to keep Flight Mill and recordings together. The computer
+needs .NET Framework 4.8 or later and the Microsoft Edge WebView2 Runtime.
+The **Windows installer** checks these components and installs WebView2 if
+needed. That download requires internet access. Both editions are unsigned.
 
-For a workstation that keeps the executable, runtime and recordings together,
-[build a portable folder](docs/DEVELOPER_GUIDE.md#build-a-portable-folder).
-See [portable setup](docs/PORTABLE_WINDOWS.md) for shortcuts and data migration.
+Before upgrading, close Flight Mill and back up the entire trial directory.
+See the [installation guide](docs/WINDOWS_DISTRIBUTION.md) and
+[portable setup](docs/PORTABLE_WINDOWS.md) for shortcuts and archive migration.
+GitHub's **Code > Download ZIP** provides the developer source files.
 
 ## Connect and run a trial
 
@@ -53,8 +53,8 @@ in for some time. Older firmware 0.1.4-dev has a finite boot-hello buffer and ma
 require guided reconnect. Moving a tested 0.1.5 device to another computer does
 not require flashing it again.
 
-Recordings normally go to `Documents\FlightMill\Trials`, separate from the
-installation. The output folder is configurable under Instrument settings.
+Check the trial folder in Instrument settings before recording. Back up the
+entire recording folder, including metadata, protocol files and journals.
 
 ## Develop
 
