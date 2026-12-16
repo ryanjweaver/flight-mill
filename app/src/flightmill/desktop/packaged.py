@@ -112,8 +112,20 @@ def self_check(*, package_root: Path | None = None, frozen: bool | None = None,
     return report
 
 
+def portable_arguments(executable: Path, arguments: list[str]) -> list[str]:
+    """A marked one-folder build keeps its recordings alongside the executable."""
+    if any(arg == "--output-dir" or arg.startswith("--output-dir=") for arg in arguments):
+        return arguments
+    root = executable.resolve().parent
+    if not (root / "FlightMill.portable").is_file():
+        return arguments
+    return ["--output-dir", str(root / "data" / "hardware_testing"), *arguments]
+
+
 def main() -> None:
     if "--self-check" not in sys.argv[1:]:
+        if getattr(sys, "frozen", False):
+            sys.argv[1:] = portable_arguments(Path(sys.executable), sys.argv[1:])
         bootstrap.main()
         return
     parser = argparse.ArgumentParser(description="Check a Flight Mill package without launching it")

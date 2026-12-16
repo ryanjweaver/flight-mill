@@ -59,6 +59,21 @@ third-party notices and build identity. It neither launches the application nor
 connects to hardware. The installer invokes the executable's noninteractive
 `--self-check` before creating shortcuts.
 
+## Build a portable folder
+
+Use the same pinned Windows build environment as above. Choose a new, writable
+destination outside the source checkout. The builder creates the usual installer
+artifacts and a separate portable folder with the verified app, runtime, notices,
+shortcut helper and an empty trial directory.
+
+```powershell
+.venv/Scripts/python.exe scripts/build_windows_package.py --portable-directory ..\Flight_Mill_Software
+```
+
+The builder refuses an existing destination to protect recordings. Follow
+[portable setup](PORTABLE_WINDOWS.md) for the self-check, shortcuts and migration.
+The conventional installer and unmarked application keep their existing defaults.
+
 ## Firmware
 
 See [firmware/README.md](../firmware/README.md). Building firmware is separate

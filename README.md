@@ -33,6 +33,10 @@ and installs Microsoft's WebView2 Runtime if absent; that step needs internet.
 The application and installer are currently unsigned.
 See the [installation guide](docs/WINDOWS_DISTRIBUTION.md) for details.
 
+For a workstation that keeps the executable, runtime and recordings together,
+[build a portable folder](docs/DEVELOPER_GUIDE.md#build-a-portable-folder).
+See [portable setup](docs/PORTABLE_WINDOWS.md) for shortcuts and data migration.
+
 ## Connect and run a trial
 
 1. Plug the compatible flight mill into USB, then open the app.

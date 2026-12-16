@@ -220,11 +220,39 @@ def build(output_directory: Path | None = None) -> Path:
     return archive
 
 
+def export_portable(package_root: Path, destination: Path) -> None:
+    """Export just the runtime and notices. Never merge into an existing trial folder."""
+    manifest = json.loads((package_root / "manifest.json").read_text(encoding="utf-8"))
+    verify_package(package_root, manifest)
+    destination = destination.resolve()
+    if destination.is_relative_to(package_root.resolve()):
+        raise ValueError("Keep the portable folder outside the installer package")
+    runtime = package_root / "FlightMill"
+    if not (runtime / "FlightMill.exe").is_file():
+        raise ValueError("FlightMill.exe missing from the Windows package")
+    copytree(runtime, destination)
+    for name in ("LICENSE", "NOTICE", "PYTHON_LICENSE.txt", "THIRD_PARTY_NOTICES.txt"):
+        copy2(package_root / name, destination / name)
+    for source, name in (("docs/PORTABLE_WINDOWS.md", "README.md"),
+                         ("app/packaging/windows/Set-FlightMillShortcuts.ps1",
+                          "Set-FlightMillShortcuts.ps1")):
+        copy2(ROOT / source, destination / name)
+    (destination / "data/hardware_testing").mkdir(parents=True)
+    (destination / "FlightMill.portable").write_text(manifest["package_id"] + "\n", encoding="ascii")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-directory", type=Path)
+    parser.add_argument("--portable-directory", type=Path,
+                        help="Also create a new self-contained folder for local use")
     args = parser.parse_args()
-    build(args.output_directory)
+    if args.portable_directory and args.portable_directory.exists():
+        parser.error("Choose a new portable folder. Existing folders will not be overwritten.")
+    archive = build(args.output_directory)
+    if args.portable_directory:
+        export_portable(archive.parent / "package", args.portable_directory)
+        print(f"Portable Flight Mill folder: {args.portable_directory.resolve()}")
 
 
 if __name__ == "__main__":

@@ -97,7 +97,9 @@ def main() -> None:
                 thread.join(timeout=0.5)
         except KeyboardInterrupt:
             server.should_exit = True
-            thread.join(timeout=5)
+            # Service teardown may drain STOP (3.2 s), then confirm DISARM
+            # (4.2 s). Let both bounded phases finish before the daemon exits.
+            thread.join(timeout=10)
 
     if args.browser:
         try:
@@ -145,7 +147,7 @@ def main() -> None:
         browser_mode()
     finally:
         server.should_exit = True
-        thread.join(timeout=5)
+        thread.join(timeout=10)
         listener.close()
 
 
