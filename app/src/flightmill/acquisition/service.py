@@ -34,7 +34,7 @@ from flightmill.protocol.models import (
 )
 from flightmill.storage.metadata import TrialMetadata
 from flightmill.storage.naming import TrialName, TrialPaths, sanitize_token
-from flightmill.storage.trial_writer import TrialWriter, discover_trials
+from flightmill.storage.trial_writer import TrialWriter, discover_trials, read_trial_notes
 
 
 def _now() -> datetime:
@@ -211,8 +211,8 @@ class AcquisitionService:
                 self._stop(str(payload.get("reason", payload.get("stop_reason", "ui"))))
             elif action == "disarm":
                 self._require_state(TrialState.ARMED, TrialState.COMPLETE)
-                if self._state == TrialState.ARMED and self._writer is not None:
-                    self._finish_incomplete("disarmed_before_start")
+                # Keep the session and audit writer until IDLE is confirmed;
+                # an already-sent ARMED heartbeat may precede the DISARM ACK.
                 self._command(DisarmCommand, "disarm")
             elif action == "self_test":
                 self._require_state(TrialState.IDLE, TrialState.ARMED)
@@ -493,6 +493,28 @@ class AcquisitionService:
                         time.sleep(0.01)
                 if self._writer is not None:
                     self._finish_incomplete("application_exit_unconfirmed")
+                # A powered USB device keeps COMPLETE across host disconnects.
+                # Release only this service's confirmed terminal session, after
+                # saving it, so the next app can perform its strict IDLE handshake.
+                if (self.transport.connected and self._state == TrialState.COMPLETE
+                        and self._metadata is not None and self._device_stop_confirmed):
+                    try:
+                        if self._pending is None:
+                            self._command(DisarmCommand, "disarm")
+                        deadline = time.monotonic() + 4.2
+                        while (self._pending is not None
+                               and self._pending["action"] == "disarm"
+                               and self.transport.connected and time.monotonic() < deadline):
+                            self.tick()
+                            time.sleep(0.01)
+                        if self._state != TrialState.IDLE:
+                            self._warn("shutdown_disarm_unconfirmed",
+                                       "Saved trial retained, but return to IDLE was not confirmed")
+                    except (OSError, RuntimeError, ValueError) as exc:
+                        # A cleanup failure must not downgrade an already saved
+                        # trial or replace its terminal observations.
+                        self._warn("shutdown_disarm_unconfirmed",
+                                   f"Saved trial retained; could not confirm return to IDLE: {exc}")
             except (OSError, RuntimeError, ValueError) as exc:
                 self._fail(f"Shutdown could not save the complete trial: {exc}", "storage_failure")
             finally:
@@ -720,10 +742,7 @@ class AcquisitionService:
                     and message.command == self._pending["action"]):
                 self._pending["ack"] = True
                 if self._pending["action"] == "disarm" and message.state == TrialState.IDLE:
-                    self._state = TrialState.IDLE
-                    self._pending = None
-                    self._metadata = None
-                    self._confirmed_interval = None
+                    self._complete_disarm()
                 elif self._pending["action"] == "self_test":
                     self._pending = None
         elif isinstance(message, ErrorMessage):
@@ -731,8 +750,13 @@ class AcquisitionService:
             if self._pending and message.request_id == self._pending["request_id"]:
                 pending_action = self._pending["action"]
                 self._pending = None
-                if pending_action in {"arm", "start", "stop"}:
-                    self._fail(message.message, "command_rejected")
+                if pending_action in {"arm", "start", "stop", "disarm"}:
+                    detail = message.message
+                    if pending_action == "disarm" and message.state == TrialState.RECORDING:
+                        self._device_stop_confirmed = False
+                        detail += ("; device STOP is unconfirmed. Physically stop or reset the "
+                                   "instrument before reconnecting.")
+                    self._fail(detail, "command_rejected")
         elif isinstance(message, (HeartbeatMessage, StatusMessage)):
             self._last_heartbeat = self._clock()
             self._sensor_blocked = bool(message.sensor_state)
@@ -758,13 +782,30 @@ class AcquisitionService:
             elif self._writer is None and message.state in {TrialState.ARMED, TrialState.RECORDING, TrialState.STOPPING}:
                 self._fail("Unowned device trial detected; no files will be attached", "unowned_trial")
                 return
+            pending_action = self._pending["action"] if self._pending else None
+            if self._writer is not None and self._metadata is not None:
+                # Before ARM and after DISARM, an IDLE heartbeat has no session.
+                # Other telemetry must still belong to this writer's session.
+                idle_transition = (message.state == TrialState.IDLE and message.session_id is None
+                                   and pending_action in {"arm", "disarm"})
+                if message.session_id != self._metadata.session_id and not idle_transition:
+                    self._fail("Device session changed during an active trial", "session_mismatch")
+                    return
+                if (self._state == TrialState.ARMED
+                        and message.state in {TrialState.RECORDING, TrialState.STOPPING, TrialState.COMPLETE}
+                        and not (pending_action == "start" and message.state == TrialState.RECORDING)):
+                    # A physical start has no host command deadline. Fail on its
+                    # contradictory heartbeat rather than dropping events forever
+                    # or inventing the missing start timestamp from receipt time.
+                    self._device_stop_confirmed = False
+                    self._fail("Device changed state without a confirmed trial start; trial incomplete. "
+                               "Device STOP is unconfirmed; physically stop or reset the instrument "
+                               "before reconnecting.", "missing_start_confirmation")
+                    return
             if self._metadata is not None and message.session_id == self._metadata.session_id:
                 self._event_count = max(self._event_count, message.event_n)
                 self._observe_drops(message.dropped_events)
             if self._writer is not None and self._state == TrialState.RECORDING:
-                if self._metadata is not None and message.session_id != self._metadata.session_id:
-                    self._fail("Device session changed during recording", "session_mismatch")
-                    return
                 if message.state in {TrialState.STOPPING, TrialState.COMPLETE}:
                     self._warn("unconfirmed_stop", "Device stopped; waiting for the matching final summary")
                     self._await_external_stop("device_status")
@@ -775,10 +816,7 @@ class AcquisitionService:
                     and self._pending["action"] == "disarm" and self._pending.get("reconciling")
                     and message.state == TrialState.IDLE and message.session_id is None):
                 self._warn("disarm_reconciled", "Disarm ACK was missing; IDLE state confirmed by status query")
-                self._pending = None
-                self._state = TrialState.IDLE
-                self._metadata = None
-                self._confirmed_interval = None
+                self._complete_disarm()
         elif isinstance(message, SensorStateMessage):
             self._sensor_blocked = bool(message.sensor_state)
             self._sensor_known = True
@@ -797,13 +835,21 @@ class AcquisitionService:
                 self._state = TrialState.ARMED
         elif isinstance(message, TrialStartedMessage):
             if self._matches_trial(message.session_id) and self._state == TrialState.ARMED:
+                if self._pending and self._pending["action"] == "disarm":
+                    self._device_stop_confirmed = False
+                    self._fail("Device started while DISARM was pending; trial incomplete. "
+                               "Device STOP is unconfirmed; physically stop or reset the instrument "
+                               "before reconnecting.", "disarm_start_conflict")
+                    return
+                if self._writer is None:
+                    self._fail("Start arrived after the trial writer was closed", "unowned_trial")
+                    return
                 self._confirm("start")
                 self._state = TrialState.RECORDING
                 # Delay affects UI receipt, not the actual simulated trial start clock.
                 delay = self.transport.device.trial_elapsed_us / 1_000_000 if self.source == "simulation" else 0
                 self._started_clock = self._clock() - delay
                 self._metadata = self._updated_metadata(started_at_local_iso8601=_now())
-                assert self._writer is not None
                 self._writer.update_metadata(self._metadata)
                 self._log_action("recording_confirmed", {"source": message.start_source})
         elif isinstance(message, EventMessage):
@@ -1004,6 +1050,15 @@ class AcquisitionService:
                 self._emergency = None
                 self.transport.close()
 
+    def _complete_disarm(self) -> None:
+        """Release the owned session only after device IDLE is confirmed."""
+        if self._writer is not None:
+            self._finish_incomplete("disarmed_before_start")
+        self._state = TrialState.IDLE
+        self._pending = None
+        self._metadata = None
+        self._confirmed_interval = None
+
     def _confirm(self, action: str) -> None:
         if self._pending and self._pending["action"] == action:
             if not self._pending["ack"]:
@@ -1109,9 +1164,7 @@ class AcquisitionService:
             self._recent_trials = []
             for item in discover_trials(self.output_dir)[:50]:
                 metadata = item.get("metadata", {})
-                simulation = item.get("simulation", {})
-                notes = [action["details"] for action in simulation.get("actions", [])
-                         if action.get("action") == "note"]
+                notes = read_trial_notes(item)
                 # Live metadata begins with count=0 and has no terminal time.
                 # Recovery must not present that placeholder as a final device
                 # count; validated raw rows remain independently inspectable.

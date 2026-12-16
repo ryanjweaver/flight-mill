@@ -14,6 +14,7 @@ import csv
 import hashlib
 import json
 import logging
+import math
 import os
 import time
 from collections.abc import Callable
@@ -453,6 +454,74 @@ def _read_metadata(path: Path) -> TrialMetadata:
             raise ValueError("Invalid metadata CSV header")
         values = {field: value if value else None for field, value in reader}
     return TrialMetadata.model_validate(values)
+
+
+def _note_from_action(entry: Any) -> dict[str, Any] | None:
+    """Accept only a host note record, never JSON embedded in device evidence."""
+    if (not isinstance(entry, dict) or entry.get("kind") != "action"
+            or entry.get("action") != "note"):
+        return None
+    details = entry.get("details")
+    if not isinstance(details, dict):
+        return None
+    text = details.get("text")
+    elapsed = details.get("elapsed_s", entry.get("elapsed_s"))
+    if (not isinstance(text, str) or not text.strip() or len(text) > 4000
+            or isinstance(elapsed, bool) or not isinstance(elapsed, (int, float))):
+        return None
+    try:
+        if not math.isfinite(elapsed) or elapsed < 0:
+            return None
+    except OverflowError:
+        return None
+    note = {"text": text, "elapsed_s": elapsed}
+    timestamp = details.get("time", entry.get("at"))
+    if isinstance(timestamp, str):
+        note["time"] = timestamp
+    return note
+
+
+def read_trial_notes(trial: dict[str, Any]) -> list[dict[str, Any]]:
+    """Recover notes read-only from a discover_trials result.
+
+    The common host protocol log owns notes for both acquisition sources. Stream
+    it only when an archive entry needs notes, rather than during every bundle
+    discovery/export. Bound each line so an interrupted/corrupt log cannot force
+    an unbounded allocation, and retain valid records around damaged lines.
+    Legacy simulation manifests are a fallback if no protocol notes survive;
+    never combine both copies or collapse repeated operator observations.
+    """
+    notes = []
+    protocol = next((item for item in trial.get("files", [])
+                     if item.get("kind") == "protocol"), None)
+    if protocol is not None:
+        path = Path(protocol["path"])
+        try:
+            if not path.is_symlink():
+                with path.open("rb") as stream:
+                    limit = 64_000  # A maximum-length escaped 4,000-character note fits.
+                    while line := stream.readline(limit + 1):
+                        if len(line) > limit:
+                            while line and not line.endswith(b"\n"):
+                                line = stream.readline(limit + 1)
+                            continue
+                        try:
+                            note = _note_from_action(json.loads(line))
+                        except (ValueError, RecursionError):
+                            continue
+                        if note is not None:
+                            notes.append(note)
+        except OSError:
+            pass  # Earlier readable notes remain useful when recovery is partial.
+    if notes or trial.get("acquisition_mode") != "simulation":
+        return notes
+    simulation = trial.get("simulation", {})
+    if simulation.get("trial_uuid") not in (None, trial.get("id")):
+        return notes
+    actions = simulation.get("actions", [])
+    if isinstance(actions, list):
+        notes = [note for entry in actions if (note := _note_from_action(entry)) is not None]
+    return notes
 
 
 def discover_trials(output_dir: Path) -> list[dict[str, Any]]:

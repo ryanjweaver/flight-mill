@@ -37,6 +37,7 @@ class DesktopLifecycle:
 
     def _finish_close(self):
         consent = False
+        disarm_requested = False
         deadline = self.clock() + 8
         try:
             while True:
@@ -56,7 +57,10 @@ class DesktopLifecycle:
                         if phase == 'RECORDING':
                             self.service.action('stop', {'stop_reason': 'application_close'})
                             continue
-                        if phase == 'ARMED':
+                        if (not disarm_requested and (phase == 'ARMED'
+                                or (phase == 'COMPLETE' and state.get('connected')
+                                    and state.get('trial')))):
+                            disarm_requested = True
                             self.service.action('disarm', {})
                             continue
                     except ValueError:
@@ -66,6 +70,7 @@ class DesktopLifecycle:
                             raise
                         continue
                 waiting = (phase in {'ARMED', 'RECORDING', 'STOPPING'} or state.get('pending')
+                           or (disarm_requested and phase != 'IDLE')
                            or state.get('save_status') == 'saving'
                            or (state.get('connected') and state.get('device_stop_confirmed') is False))
                 if not waiting:
@@ -87,7 +92,7 @@ class DesktopLifecycle:
                 if self.clock() >= deadline:
                     self.window.create_confirmation_dialog(
                         'Close could not finish',
-                        'Stop or save is still unconfirmed. The application will stay open. '
+                        'Stop, save, or return to IDLE is still unconfirmed. The application will stay open. '
                         'Review the live state and Diagnostics; retained files have not been discarded.',
                     )
                     return

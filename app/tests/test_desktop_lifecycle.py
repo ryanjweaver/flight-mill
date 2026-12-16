@@ -72,7 +72,7 @@ class Service:
 
     def action(self, name, payload=None):
         self.actions.append((name, payload))
-        self.state = 'STOPPING'
+        self.state = 'IDLE' if name == 'disarm' else 'STOPPING'
 
 
 def test_launcher_async_stop_closes_automatically_and_enables_native_downloads(tmp_path, monkeypatch):
@@ -117,7 +117,7 @@ def test_launcher_async_stop_closes_automatically_and_enables_native_downloads(t
     launcher.main()
     assert observation['first_close'] is False
     assert observation['repeat_close'] is False
-    assert service.actions == [('stop', {'stop_reason': 'application_close'})]
+    assert service.actions == [('stop', {'stop_reason': 'application_close'}), ('disarm', {})]
     assert observation['automatically_closed'], 'A single accepted close must close after saved STOP'
     assert native.settings['ALLOW_DOWNLOADS'] is True
     assert 'Simulation' not in observation['title']
@@ -208,13 +208,15 @@ def test_close_drains_real_serial_worker_tail_with_one_stop(tmp_path, mode):
         pump(service, endpoint, lambda s: s['metrics']['row_count'] == 1)
         clock.advance(1)
         assert controller.closing() is False
-        pump(service, endpoint, lambda s: s['save_status'] == 'saved')
+        pump(service, endpoint, lambda s: window.destroyed.is_set())
         wait_worker(controller)
         assert window.destroyed.is_set()
         result = audit(tmp_path)
         assert_clean(result, 2)
         assert result['metadata']['stop_reason'] == 'application_close'
         assert sum(c.type == 'stop' for c in endpoint.writes) == 1
+        assert sum(c.type == 'disarm' for c in endpoint.writes) == 1
+        assert service.snapshot()['state'] == 'IDLE'
     finally:
         service.close()
 
@@ -234,10 +236,11 @@ def test_close_during_stopping_waits_and_sends_no_second_stop(tmp_path):
         controller.closing()
         assert not window.dialogs
         endpoint.release_stop.set()
-        pump(service, endpoint, lambda s: s['save_status'] == 'saved')
+        pump(service, endpoint, lambda s: window.destroyed.is_set())
         wait_worker(controller)
         assert window.destroyed.is_set()
         assert sum(c.type == 'stop' for c in endpoint.writes) == 1
+        assert sum(c.type == 'disarm' for c in endpoint.writes) == 1
     finally:
         endpoint.release_stop.set()
         service.close()
@@ -295,8 +298,8 @@ def test_armed_close_disarms_and_preserves_unstarted_trial(tmp_path):
         service.close()
 
 
-@pytest.mark.parametrize('phase', ['IDLE', 'COMPLETE', 'DISCONNECTED'])
-def test_idle_complete_close_needs_no_acquisition_action(tmp_path, phase):
+@pytest.mark.parametrize('phase', ['IDLE', 'DISCONNECTED'])
+def test_idle_close_needs_no_acquisition_action(tmp_path, phase):
     service = Service(tmp_path)
     service.state, service.saved = phase, True
     window = Window()
@@ -305,6 +308,81 @@ def test_idle_complete_close_needs_no_acquisition_action(tmp_path, phase):
     controller.closing()
     wait_worker(controller)
     assert window.destroyed.is_set() and not service.actions and not window.dialogs
+
+
+def test_completed_close_disarms_once_and_waits_for_idle(tmp_path):
+    service = Service(tmp_path)
+    service.state, service.saved = 'COMPLETE', True
+    window = Window()
+    now = [0.0]
+    observations = []
+
+    def disarm(name, payload):
+        service.actions.append((name, payload))
+
+    def advance(seconds):
+        observations.append(window.destroyed.is_set())
+        now[0] += seconds
+        service.state = 'IDLE'
+
+    service.action = disarm
+    controller = DesktopLifecycle(service, window, clock=lambda: now[0], wait=advance)
+    window.events.closing += controller.closing
+    controller.closing()
+    wait_worker(controller)
+    assert service.actions == [('disarm', {})]
+    assert observations == [False]
+    assert window.destroyed.is_set() and not window.dialogs
+
+
+def test_completed_close_without_disarm_confirmation_stays_open_without_retry(tmp_path):
+    service = Service(tmp_path)
+    service.state, service.saved = 'COMPLETE', True
+    window = Window()
+    now = [0.0]
+
+    def reject_disarm(name, payload):
+        service.actions.append((name, payload))
+
+    def advance(seconds):
+        now[0] += seconds
+
+    service.action = reject_disarm
+    controller = DesktopLifecycle(service, window, clock=lambda: now[0], wait=advance)
+    window.events.closing += controller.closing
+    controller.closing()
+    wait_worker(controller)
+    assert service.actions == [('disarm', {})]
+    assert not window.destroyed.is_set()
+    assert window.dialogs[0][0] == 'Close could not finish'
+
+
+def test_completed_incomplete_close_keeps_review_consent_after_disarm(tmp_path):
+    service, endpoint, clock = connect(tmp_path)
+    window = Window((False,))
+    controller = DesktopLifecycle(service, window)
+    window.events.closing += controller.closing
+    try:
+        start(service, endpoint)
+        endpoint.device.inject_dropped_events(1)
+        clock.advance(1)
+        service.action('stop')
+        pump(service, endpoint, lambda s: s['save_status'] == 'incomplete')
+        before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+        terminal = service.snapshot()['trial']
+        controller.closing()
+        pump(service, endpoint, lambda s: bool(window.dialogs))
+        wait_worker(controller)
+        assert not window.destroyed.is_set()
+        assert len(window.dialogs) == 1
+        assert 'Incomplete trial' in window.dialogs[0][0]
+        assert 'confirmed.' in window.dialogs[0][1]
+        assert service.snapshot()['state'] == 'IDLE'
+        assert service.snapshot()['trial'] == terminal
+        assert sum(c.type == 'disarm' for c in endpoint.writes) == 1
+        assert before == {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    finally:
+        service.close()
 
 
 def test_close_watchdog_stays_open_without_retry_or_forced_finalization(tmp_path):
